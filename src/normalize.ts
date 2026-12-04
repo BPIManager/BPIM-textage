@@ -1,8 +1,15 @@
-/** 全角英数→半角、記号・空白除去、小文字化。曲名 OCR との照合用 */
+/** 分解しても基本の文字にならないラテン文字。Ø は O として探せるようにする */
+const LATIN_FOLD: Record<string, string> = { ø: "o", æ: "ae", œ: "oe", ß: "ss", đ: "d", ł: "l", þ: "th" };
+
+/** 全角英数→半角、記号・空白除去、小文字化、ラテン文字のアクセントを外す（é→e、Ø→o）。曲名 OCR・検索との照合用 */
 export function normalizeTitle(input: string): string {
   return input
+    .normalize("NFKD")
+    // 外すのはラテン文字の結合記号だけ（かなの濁点 U+3099 は残す）
+    .replace(/[̀-ͯ]/g, "")
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/[øæœßđłþ]/g, (c) => LATIN_FOLD[c]!)
     .replace(/[\s　"'’‘“”`.,:;!?·・\-_~〜~/\\()[\]{}<>*]/g, "");
 }
 

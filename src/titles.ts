@@ -1,3 +1,4 @@
+import { decodeEntities } from "./entities";
 import type { TextageSong } from "./types";
 import type { Difficulty } from "./types";
 
@@ -7,10 +8,11 @@ import type { Difficulty } from "./types";
  */
 export function parseTitleTable(js: string): TextageSong[] {
   const songs: TextageSong[] = [];
-  const noComments = js.replace(/\/\*[\s\S]*?\*\//g, "");
+  // 色付きの曲名（"曲名".fontcolor("#00a0ff")）は、文字列だけにする
+  const noComments = js.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"\s*\.\s*\w+\(\s*"(?:[^"\\]|\\.)*"\s*\)/g, '"');
   const re = /'([^']+)'\s*:\s*\[\s*(\d+)\s*,\s*\d+\s*,\s*\d+\s*,((?:\s*"(?:[^"\\]|\\.)*"\s*,?)+)\]/g;
   for (const m of noComments.matchAll(re)) {
-    const strs = [...m[3]!.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((s) => s[1]!.replace(/<[^>]+>/g, ""));
+    const strs = [...m[3]!.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((s) => decodeEntities(s[1]!.replace(/<[^>]+>/g, "")));
     songs.push({ tag: m[1]!, version: Number(m[2]), genre: strs[0] ?? "", artist: strs[1] ?? "", title: strs[2] ?? "", subtitle: strs[3] ?? "" });
   }
   return songs;

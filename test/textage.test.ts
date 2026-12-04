@@ -82,6 +82,19 @@ describe("parseTitleTable", () => {
     ]);
     expect(songs[2]!.subtitle).toBe("-Feeling Won't Fade Vocal Mix-");
   });
+
+  it("色付きの曲名も読み、文字参照を戻す", () => {
+    const js = `titletbl={
+'fourgecr'	:[34,3452,0,"HARD RENASSIANCE","xi","F&Oslash;URGE CROWN".fontcolor("#00a0ff")],
+'lagrang0'	:[0,94,0,"TRANCE CORE","t&#363;mahaB","Lagrangian Point &Oslash;"],
+'heartx'	:[30,1,0,"POP","A","I &hearts; U &#x16A; &unknown;"],
+};`;
+    expect(parseTitleTable(js).map((s) => [s.tag, s.title, s.artist])).toEqual([
+      ["fourgecr", "FØURGE CROWN", "xi"],
+      ["lagrang0", "Lagrangian Point Ø", "tūmahaB"],
+      ["heartx", "I ♥ U Ū &unknown;", "A"],
+    ]);
+  });
 });
 
 describe("chartUrl", () => {

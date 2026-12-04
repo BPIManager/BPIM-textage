@@ -8,6 +8,10 @@ const index = indexSongs([
   song("brokensw", "Broken Sword", "金獅子 VS 麒麟"),
   song("broken", "Broken", "dj TAKA feat.AiMEE"),
   song("27thsty", "27th style", '三代目 "dj TAKA & DAYBREAKERS"'),
+  song("fourgecr", "FØURGE CROWN", "xi"),
+  song("cafe", "Café", "A"),
+  song("ga", "ガ", "B"),
+  song("ka", "カ", "C"),
 ]);
 const tags = (q: string) => searchSongs(index, q).map((s) => s.tag);
 
@@ -25,6 +29,13 @@ describe("曲の検索", () => {
   it("全角や少しの打ち間違いでも見つかる", () => {
     expect(tags("ＩＣＡＲＵＳ")).toEqual(["icarus"]);
     expect(tags("icaros")).toEqual(["icarus"]);
+  });
+
+  it("Ø や アクセントの付いた文字も、付いていない文字で探せる（かなの濁点は区別する）", () => {
+    expect(tags("fourge")).toEqual(["fourgecr"]);
+    expect(tags("FØURGE")).toEqual(["fourgecr"]);
+    expect(tags("cafe")).toEqual(["cafe"]);
+    expect(tags("ガ")).toEqual(["ga"]);
   });
 
   it("空なら何も返さない", () => {
