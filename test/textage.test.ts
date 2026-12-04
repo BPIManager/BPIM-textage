@@ -52,6 +52,11 @@ describe("runPage", () => {
 });
 
 describe("parseChart", () => {
+  it("曲名の文字参照を戻す", () => {
+    const page = PAGE.replace('title="SAMPLE"', 'title="オッド&#9825;ラヴィ &amp; F&Oslash;URGE"');
+    expect(parseChart(page, "ANOTHER").title).toBe("オッド♡ラヴィ & FØURGE");
+  });
+
   it("ノーツを並び順に、時刻つきで返す", () => {
     const c = parseChart(PAGE, "ANOTHER");
     expect(c.title).toBe("SAMPLE");

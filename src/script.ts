@@ -1,3 +1,4 @@
+import { decodeEntities } from "./entities";
 import { textageError } from "./errors";
 /**
  * textage の譜面ページに埋め込まれたスクリプトを、実行せずに読む。
@@ -34,15 +35,9 @@ function statements(body: string): string[] {
   return out;
 }
 
-/** ページの文字列の \" と、HTML の文字参照（&amp; など）を戻す */
+/** ページの文字列の \" と、HTML の文字参照（&amp; &#9825; など）を戻す */
 function unescape(s: string): string {
-  return s
-    .replace(/\\(.)/g, "$1")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+  return decodeEntities(s.replace(/\\(.)/g, "$1"));
 }
 
 /** 配列の中身を、文字列の外のカンマで分ける（空の要素も残す） */
