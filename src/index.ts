@@ -1,4 +1,4 @@
-export type { Chart, ChartRef, Difficulty, Note, Tempo, TextageSong } from "./types";
+export type { Chart, ChartRef, Difficulty, Hold, Note, Tempo, TextageSong } from "./types";
 export { TextageError, type TextageErrorCode } from "./errors";
 export { DIFFICULTY_CODE, decodeMeasure, parseChart } from "./parse";
 export { buildTempo, msToPos, posToMs } from "./tempo";

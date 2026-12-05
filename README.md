@@ -36,6 +36,7 @@ const chart = parseChart(await textage.chartPage(song), "ANOTHER");
 
 chart.notes.length;          // number of notes (CN start/end both count, as in the game)
 chart.notes[0];              // { index, measure, pos, lane, abs, ms } — lane 0 = scratch, 1–7 = keys
+chart.holds[0];              // { lane, kind: "cn" | "bss" | "mss", hell, start, end, head, tail } — CN/BSS/MSS from start to release
 posToMs(chart.tempo, 128);   // chart position → ms, following BPM changes
 ```
 
@@ -43,7 +44,7 @@ posToMs(chart.tempo, 128);   // chart position → ms, following BPM changes
 
 | Export | What it does |
 | --- | --- |
-| `parseChart(html, difficulty)` | A song page's HTML → `Chart` (notes, `measureLens`, `measureMs`, `tempo`, declared note count) |
+| `parseChart(html, difficulty)` | A song page's HTML → `Chart` (notes, charge notes as `holds`, `measureLens`, `measureMs`, `tempo`, declared note count) |
 | `buildTempo`, `posToMs`, `msToPos` | Chart position (1 beat = 32) ↔ time (ms) across BPM changes |
 | `parseTitleTable(js)`, `parseLevelTable(js)` | `score/titletbl.js` → song list, `score/actbl.js` → levels per difficulty |
 | `songPath(song)`, `chartUrl(ref, perm)` | Paths and viewer URLs (optionally with a RANDOM lane order) |

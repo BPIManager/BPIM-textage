@@ -52,6 +52,28 @@ c1[2]=c1[1];
     ]);
   });
 
+  it("CN を始点から終点までの holds にまとめる（小節をまたぐもの・2 本同時・皿・MSS・HCN）", () => {
+    const html = page(`title="T";bpm="120";measure=3;gap--;hcn=1;
+if(k){notes=10;
+c1[1]=[[3,64,64,1],[0,0,32],[15,0,16]];
+c1[2]=[[3,0,128,0],[0,0,8+8,7],[0,16,56+8,7]];
+c1[3]=[[3,0,32,2]];
+}`);
+    const chart = parseChart(html, "ANOTHER");
+    const at = (i: number | null) => chart.notes.find((n) => n.index === i);
+    const holds = chart.holds.map((h) => [h.kind, h.lane, h.start.measure, h.start.pos, h.end.measure, h.end.pos, h.hell, at(h.head)?.pos, at(h.tail)?.pos]);
+    expect(holds).toEqual([
+      ["bss", 0, 1, 0, 1, 31, true, 0, 31],
+      ["cn", 1, 1, 0, 1, 15, true, 0, 15],
+      ["cn", 5, 1, 0, 1, 15, true, 0, 15],
+      ["cn", 3, 1, 64, 3, 31, true, 64, 31],
+      ["mss", 0, 2, 0, 2, 15, true, 0, 15],
+      ["mss", 0, 2, 16, 2, 79, true, 16, 79],
+    ]);
+    // 始点・終点はどれも notes に 1 ノーツずつ入る（56+8 は 64 として読む）
+    expect(chart.notes).toHaveLength(12);
+  });
+
   it("LNDEF と for 文の小節長、BPM の変わり目（tc）", () => {
     const html = page(`title="T";bpm="120〜240";measure=3;LNDEF=288;gap--;
 for(i=2;i<=3;i++)ln[i]=384;

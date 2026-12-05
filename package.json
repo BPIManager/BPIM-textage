@@ -1,6 +1,6 @@
 {
   "name": "@bpim/textage",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Read beatmania IIDX charts from textage.cc pages without running their scripts: notes, measures, BPM changes, song list, levels and title search. Zero runtime dependencies.",
   "keywords": [
     "beatmania",

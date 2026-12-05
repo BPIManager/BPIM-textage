@@ -19,6 +19,14 @@ export type PageEnv = {
   gap: number;
 };
 
+/** CN の数は「56+8」のような足し算・引き算で書かれることがある。それ以外の式は NaN */
+function sum(x: string): number {
+  const s = x.replace(/\s+/g, "");
+  if (!s) return 0;
+  if (!/^-?\d+([+-]\d+)*$/.test(s)) return NaN;
+  return [...s.matchAll(/[+-]?\d+/g)].reduce((acc, m) => acc + Number(m[0]), 0);
+}
+
 /** 文字列の外にある { } ; で区切って、文の列にする */
 function statements(body: string): string[] {
   const tokens = body.match(/"(?:[^"\\]|\\.)*"|[{};]|[^{};"]+/g) ?? [];
@@ -98,7 +106,7 @@ function assign(s: string, env: PageEnv) {
   const cn = s.match(/^c1\[\s*(\d+)\s*\]\s*=\s*\[([\s\S]*)\]$/);
   if (cn) {
     const list = [...cn[2]!.matchAll(/\[([^\]]*)\]/g)].map((m) => {
-      const v = m[1]!.split(",").map((x) => Number(x.trim()));
+      const v = m[1]!.split(",").map(sum);
       return [v[0] ?? 0, v[1] ?? 0, Number.isFinite(v[2]) ? v[2]! : 30, Number.isFinite(v[3]) ? v[3]! : 3] as ChargeNote;
     });
     env.cn.set(Number(cn[1]), list);

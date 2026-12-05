@@ -15,6 +15,24 @@ export type Note = {
   ms: number;
 };
 
+/**
+ * 押しっぱなしにするノーツ（CN・BSS・MSS）の、始点から終点まで。小節をまたぐものも 1 つにまとめる。
+ * 始点・終点は notes にもそれぞれ 1 ノーツとして入っていて、head・tail がその index
+ */
+export type Hold = {
+  lane: number;
+  /** cn = 鍵盤、bss = 皿、mss = 皿で途中に回す向きを変える印があるもの（textage の CN のフラグのビット 4） */
+  kind: "cn" | "bss" | "mss";
+  /** HCN・HBSS（押している間もゲージが動く）。ページの hcn=1 */
+  hell: boolean;
+  start: { measure: number; pos: number; abs: number; ms: number };
+  /** 終点（離す所）。notes の終点のノーツと同じ位置 */
+  end: { measure: number; pos: number; abs: number; ms: number };
+  /** 始点・終点のノーツの index。数えないもの（textage のフラグで省かれたもの）は null */
+  head: number | null;
+  tail: number | null;
+};
+
 /** 位置 ↔ 時刻 の対応。pos[i]（曲の頭からの位置）から次の区間までは bpm[i]、その頭の時刻が ms[i] */
 export type Tempo = { pos: number[]; ms: number[]; bpm: number[] };
 
@@ -31,6 +49,8 @@ export type Chart = {
   /** BPM の変わり目（ノーツの流れる速さは BPM に比例するので、画面上の位置は時刻ではなく譜面の位置で決まる） */
   tempo: Tempo;
   notes: Note[];
+  /** CN・BSS・MSS（始点の順） */
+  holds: Hold[];
 };
 
 /** textage の曲一覧の 1 曲 */

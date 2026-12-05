@@ -1,4 +1,4 @@
-import type { Chart, Note, Tempo } from "./types";
+import type { Chart, Hold, Note, Tempo } from "./types";
 import type { Difficulty } from "./types";
 import { runPage } from "./script";
 import { decodeSharp } from "./sharp";
@@ -56,17 +56,34 @@ export function parseChart(html: string, difficulty: Difficulty): Chart {
   const lnDefault = Number(env.vars.get("LNDEF") ?? LNDEF) || LNDEF;
   const measureLens: Record<number, number> = {};
   const raw: [number, number, number][] = [];
+  const spans: Span[] = [];
+  const open = new Map<number, Span>();
   for (let n = 0; n <= measureCount; n++) {
     const lnRaw = Number(env.ln.get(n) ?? lnDefault);
     const ln = Number.isFinite(lnRaw) && lnRaw > 0 ? lnRaw : lnDefault;
     const nbar = Math.max(Math.ceil(ln / 3), 4);
     measureLens[n + env.gap] = Math.floor(ln / 3);
-    // CN は始点と終点（離す所）をそれぞれ 1 ノーツとして数える。終点は始点 + 長さ - 1
+    // CN は始点と終点（離す所）をそれぞれ 1 ノーツとして数える。終点は始点 + 長さ - 1。
+    // 小節をまたぐ CN は小節ごとに分かれていて、始点のない（ビット 1 がない）ものは前の小節の続き
     for (const [z, p, h, f] of env.cn.get(n) ?? []) {
       const lanes = z < 10 ? [z] : [z % 10, Math.floor(z / 10)];
       for (const lane of lanes) {
-        if (f & 1) raw.push([n + env.gap, p, lane]);
-        if (f & 2) raw.push([n + env.gap, p + h - 1, lane]);
+        const m = n + env.gap;
+        if (f & 1) raw.push([m, p, lane]);
+        if (f & 2) raw.push([m, p + h - 1, lane]);
+        let span = open.get(lane);
+        if (f & 1 || !span) {
+          if (span) spans.push(span);
+          span = { lane, mss: false, start: [m, p], end: [m, p + h - 1], head: !!(f & 1), tail: false };
+          open.set(lane, span);
+        }
+        span.end = [m, p + h - 1];
+        span.mss ||= !!(f & 4);
+        if (f & 2) {
+          span.tail = true;
+          spans.push(span);
+          open.delete(lane);
+        }
       }
     }
     const s = env.sp.get(n);
@@ -81,6 +98,24 @@ export function parseChart(html: string, difficulty: Difficulty): Chart {
     const abs = starts[measure]! + pos;
     return { index: i + 1, measure, pos, lane, abs, ms: posToMs(tempo, abs) };
   });
+  spans.push(...open.values());
+  const indexOf = new Map(notes.map((n) => [`${n.measure}:${n.pos}:${n.lane}`, n.index]));
+  const hell = Number(env.vars.get("hcn") ?? 0) === 1;
+  const point = ([measure, pos]: [number, number]) => {
+    const abs = starts[measure]! + pos;
+    return { measure, pos, abs, ms: posToMs(tempo, abs) };
+  };
+  const holds: Hold[] = spans
+    .map((s) => ({
+      lane: s.lane,
+      kind: s.lane !== 0 ? ("cn" as const) : s.mss ? ("mss" as const) : ("bss" as const),
+      hell,
+      start: point(s.start),
+      end: point(s.end),
+      head: s.head ? (indexOf.get(`${s.start[0]}:${s.start[1]}:${s.lane}`) ?? null) : null,
+      tail: s.tail ? (indexOf.get(`${s.end[0]}:${s.end[1]}:${s.lane}`) ?? null) : null,
+    }))
+    .sort((a, b) => a.start.abs - b.start.abs || a.lane - b.lane);
   const measureMs: Record<number, number> = {};
   for (const m of Object.keys(starts).map(Number)) measureMs[m] = posToMs(tempo, starts[m]!);
   return {
@@ -92,8 +127,12 @@ export function parseChart(html: string, difficulty: Difficulty): Chart {
     measureMs,
     tempo,
     notes,
+    holds,
   };
 }
+
+/** 読んでいる途中の CN（小節をまたぐものを 1 つにまとめる）。start・end は [小節, 小節内の位置] */
+type Span = { lane: number; mss: boolean; start: [number, number]; end: [number, number]; head: boolean; tail: boolean };
 
 /**
  * BPM の変わり目（tc）から、位置 ↔ 時刻 の対応を作る。
