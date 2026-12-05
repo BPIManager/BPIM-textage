@@ -73,6 +73,30 @@ function evalCond(expr: string, flags: Set<string>): boolean {
   return false;
 }
 
+/**
+ * if 文を [else か, 条件, 後ろに続く文] に分ける。if(k)measure=75 のように波括弧なしで文が続くことがあるので、
+ * 条件の終わりは括弧の対応を数えて決める
+ */
+function splitIf(s: string): { isElse: boolean; cond: string; body: string } | null {
+  const head = s.match(/^(else\s*)?if\s*\(/);
+  if (!head) return null;
+  let depth = 1;
+  let i = head[0].length;
+  for (; i < s.length && depth > 0; i++) {
+    if (s[i] === "(") depth++;
+    else if (s[i] === ")") depth--;
+  }
+  if (depth !== 0) return null;
+  return { isElse: !!head[1], cond: s.slice(head[0].length, i - 1), body: s.slice(i).trim() };
+}
+
+/** 値の選び分け（measure=(a)?81:82）を、フラグで選んだほうの値の代入にする */
+function resolveTernary(s: string, flags: Set<string>): string {
+  const m = s.match(/^([\w[\]\s]+?)\s*=\s*\(?\s*(!?\s*[A-Za-z_]\w*)\s*\)?\s*\?\s*("[^"]*"|[^:"]+?)\s*:\s*([\s\S]+)$/);
+  if (!m) return s;
+  return `${m[1]!.trim()}=${evalCond(m[2]!, flags) ? m[3]!.trim() : m[4]!.trim()}`;
+}
+
 function assign(s: string, env: PageEnv) {
   if (s === "gap--") {
     env.gap -= 1;
@@ -150,18 +174,40 @@ function assign(s: string, env: PageEnv) {
   }
 }
 
+/** 終わりが変数の for 文を、読んでいる途中で開くための文（その時点の変数の値で回す） */
+const LOOP = /^@loop (\d+) (<=?) ([A-Za-z_]\w*) (\w+) ([\s\S]+)$/;
+
 /**
  * 小節長などをまとめて入れる for 文（for(i=51;i<=74;i++)ln[i]=288;）を、1 つずつの代入に開く。
- * 文の区切りの ; が括弧の中にあって、そのままでは文に分けられないため
+ * 文の区切りの ; が括弧の中にあって、そのままでは文に分けられないため。
+ * 終わりが変数（i<=measure）のものは、その変数が決まってから開けるよう @loop の文にしておく
  */
 function expandLoops(body: string): string {
-  const loop = /for\s*\(\s*(\w+)\s*=\s*(\d+)\s*;\s*\1\s*(<=?)\s*(\d+)\s*;\s*\1\s*\+\+\s*\)\s*(\w+)\[\s*\1\s*\]\s*=\s*([^;{}]+);/g;
+  const loop = /for\s*\(\s*(\w+)\s*=\s*(\d+)\s*;\s*\1\s*(<=?)\s*(\d+|[A-Za-z_]\w*)\s*;\s*\1\s*\+\+\s*\)\s*(\w+)\[\s*\1\s*\]\s*=\s*([^;{}]+);/g;
   return body.replace(loop, (_all, _v: string, from: string, op: string, to: string, name: string, val: string) => {
-    const last = op === "<=" ? Number(to) : Number(to) - 1;
-    const out: string[] = [];
-    for (let i = Number(from); i <= last; i++) out.push(`${name}[${i}]=${val.trim()};`);
-    return out.join("");
+    if (!/^\d+$/.test(to)) return `@loop ${from} ${op} ${to} ${name} ${val.trim()};`;
+    return assignments(Number(from), op, Number(to), name, val.trim());
   });
+}
+
+function assignments(from: number, op: string, to: number, name: string, val: string): string {
+  const last = op === "<=" ? to : to - 1;
+  const out: string[] = [];
+  for (let i = from; i <= last; i++) out.push(`${name}[${i}]=${val};`);
+  return out.join("");
+}
+
+/** 1 つの文を読む。値の選び分けを解き、終わりが変数の for 文はその時点の値で開いてから代入する */
+function execute(s: string, env: PageEnv, flags: Set<string>) {
+  const loop = s.match(LOOP);
+  if (loop) {
+    const [, from, op, to, name, val] = loop;
+    const bound = Number(env.vars.get(to!));
+    if (!Number.isFinite(bound)) return;
+    for (const one of statements(assignments(Number(from), op!, bound, name!, val!))) if (one !== ";") assign(one, env);
+    return;
+  }
+  assign(resolveTernary(s, flags), env);
 }
 
 /** ページの譜面スクリプトを、指定したフラグ（k = SP、a = ANOTHER など）が真の分岐だけ通して読む */
@@ -183,12 +229,22 @@ export function runPage(html: string, flags: Set<string>): PageEnv {
     } else if (s === "}") chainTaken = stack.pop()![1];
     else if (s === ";") continue;
     else {
-      const cond = s.match(/^(else\s*)?if\s*\(([\s\S]*)\)$/);
+      const active = stack[stack.length - 1]![0];
+      const cond = splitIf(s);
       if (cond) {
-        const c = evalCond(cond[2]!, flags);
-        pending = cond[1] ? [c && !chainTaken, c || chainTaken] : [c, c];
+        const c = evalCond(cond.cond, flags);
+        const run: boolean = cond.isElse ? c && !chainTaken : c;
+        const taken: boolean = cond.isElse ? c || chainTaken : c;
+        // 波括弧なしで文が続く（if(k)measure=75）ときは、その 1 文だけが分岐の中身
+        if (cond.body) {
+          if (active && run) execute(cond.body, env, flags);
+          chainTaken = taken;
+        } else pending = [run, taken];
       } else if (s === "else") pending = [!chainTaken, true];
-      else if (stack[stack.length - 1]![0]) assign(s, env);
+      else if (/^else\s/.test(s)) {
+        if (active && !chainTaken) execute(s.slice(4).trim(), env, flags);
+        chainTaken = true;
+      } else if (active) execute(s, env, flags);
     }
   }
   return env;

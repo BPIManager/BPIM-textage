@@ -55,7 +55,9 @@ posToMs(chart.tempo, 128);   // chart position → ms, following BPM changes
 
 Supported page formats: hex measures, `x`-prefixed measures with `@` skips, the compressed `#`
 format, array-style `sp=[...]`, charge notes (`c1`, including references, resets and chains),
-`for` loops that set measure lengths, `LNDEF`, and BPM changes (`tc`).
+`for` loops that set measure lengths (also up to a variable such as `i<=measure`), `LNDEF`,
+BPM changes (`tc`), one-statement branches without braces (`if(a)hcn=1;`, `else measure=82;`) and
+flag-selected values (`measure=(a)?81:82`).
 
 ## License
 

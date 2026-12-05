@@ -87,4 +87,25 @@ sp[1]="01";sp[2]="01";sp[3]="01";
     // 120 BPM の 1 拍 = 500ms。1 小節目の頭 = 3 拍 = 1500ms、2 小節目の頭 = 3000ms、そこから 240 BPM で 4 拍 = 1000ms
     expect(c.notes.map((n) => Math.round(n.ms))).toEqual([1500, 3000, 4000]);
   });
+
+  it("終わりが変数の for 文（i<=measure）は、その時点の変数の値で回す", () => {
+    const html = page(`title="T";bpm="120";measure=3;for(i=2;i<=measure;i++)ln[i]=288;gap--;
+if(k){notes=1;sp[3]="01";}`);
+    const c = parseChart(html, "HYPER");
+    expect([c.measureLens[1], c.measureLens[2], c.measureLens[3]]).toEqual([128, 96, 96]);
+  });
+
+  it("値の選び分け（measure=(a)?2:3）と、波括弧なしの if / else", () => {
+    const html = page(`title="T";bpm="120";measure=(a)?2:3;gap--;
+if(kuro){if(k)measure=1; else measure=3;}
+else{if(!a)ln[2]=192;}
+if(k){notes=3;sp[1]="01";sp[2]="01";sp[3]="01";}`);
+    const measuresRead = (d: "HYPER" | "ANOTHER" | "LEGGENDARIA") => parseChart(html, d).notes.map((n) => n.measure);
+    expect(measuresRead("HYPER")).toEqual([1, 2, 3]);
+    expect(measuresRead("ANOTHER")).toEqual([1, 2]);
+    expect(measuresRead("LEGGENDARIA")).toEqual([1]);
+    // else の中の波括弧なしの if は、a が偽（HYPER）のときだけ通る
+    expect(parseChart(html, "HYPER").measureLens[2]).toBe(64);
+    expect(parseChart(html, "ANOTHER").measureLens[2]).toBe(128);
+  });
 });
