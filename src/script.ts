@@ -64,13 +64,80 @@ function splitTop(body: string): string[] {
   return out;
 }
 
+/**
+ * ページの URL の ?以降（s = location.search）のうち、条件に出てくる文字。
+ * 6 文字目（charAt(5)）は表示の段組みで、"0" 以外なら長い小節を分けずに本当の長さで書く（R5 の ANOTHER の 11 小節目など）
+ */
+const SEARCH: Record<number, string> = { 5: "1" };
+
+const COND_TOKEN = /\s*(&&|\|\||!=|==|[()!]|"[^"]*"|s\.charAt\(\s*\d+\s*\)|[A-Za-z_]\w*)/y;
+
+function tokenizeCond(expr: string): string[] | null {
+  const out: string[] = [];
+  COND_TOKEN.lastIndex = 0;
+  while (COND_TOKEN.lastIndex < expr.length) {
+    if (!expr.slice(COND_TOKEN.lastIndex).trim()) break;
+    const m = COND_TOKEN.exec(expr);
+    if (!m) return null;
+    out.push(m[1]!);
+  }
+  return out;
+}
+
+/** フラグ・!・&&・||・括弧と、s.charAt(N) と文字列の比較だけの条件を評価する。それ以外の書き方なら null */
+function evalExpr(tokens: string[], flags: Set<string>): boolean | null {
+  let i = 0;
+  const or = (): boolean | null => {
+    let v = and();
+    while (v !== null && tokens[i] === "||") {
+      i++;
+      const r = and();
+      v = r === null ? null : v || r;
+    }
+    return v;
+  };
+  const and = (): boolean | null => {
+    let v = unary();
+    while (v !== null && tokens[i] === "&&") {
+      i++;
+      const r = unary();
+      v = r === null ? null : v && r;
+    }
+    return v;
+  };
+  const unary = (): boolean | null => {
+    if (tokens[i] === "!") {
+      i++;
+      const v = unary();
+      return v === null ? null : !v;
+    }
+    return primary();
+  };
+  const primary = (): boolean | null => {
+    const t = tokens[i++];
+    if (t === undefined) return null;
+    if (t === "(") {
+      const v = or();
+      return tokens[i++] === ")" ? v : null;
+    }
+    const at = t.match(/^s\.charAt\(\s*(\d+)\s*\)$/);
+    if (at) {
+      const op = tokens[i++];
+      const lit = tokens[i++];
+      const ch = SEARCH[Number(at[1])];
+      if ((op !== "==" && op !== "!=") || !lit?.startsWith('"') || ch === undefined) return null;
+      return (ch === lit.slice(1, -1)) === (op === "==");
+    }
+    return /^[A-Za-z_]\w*$/.test(t) ? flags.has(t) : null;
+  };
+  const v = or();
+  return i === tokens.length ? v : null;
+}
+
 function evalCond(expr: string, flags: Set<string>): boolean {
-  const e = expr.trim();
-  if (/^[A-Za-z_]\w*$/.test(e)) return flags.has(e);
-  const neg = e.match(/^!\s*([A-Za-z_]\w*)$/);
-  if (neg) return !flags.has(neg[1]!);
+  const tokens = tokenizeCond(expr.trim());
   // 譜面の選び分け以外の条件（表示用のスクリプトなど）は、通らないものとして扱う
-  return false;
+  return (tokens && evalExpr(tokens, flags)) ?? false;
 }
 
 /**
@@ -175,25 +242,26 @@ function assign(s: string, env: PageEnv) {
 }
 
 /** 終わりが変数の for 文を、読んでいる途中で開くための文（その時点の変数の値で回す） */
-const LOOP = /^@loop (\d+) (<=?) ([A-Za-z_]\w*) (\w+) ([\s\S]+)$/;
+const LOOP = /^@loop (\d+) (<=?) ([A-Za-z_]\w*) (\d+) (\w+) ([\s\S]+)$/;
 
 /**
- * 小節長などをまとめて入れる for 文（for(i=51;i<=74;i++)ln[i]=288;）を、1 つずつの代入に開く。
+ * 小節長などをまとめて入れる for 文（for(i=51;i<=74;i++)ln[i]=288; や、1 つおきの i+=2）を、1 つずつの代入に開く。
  * 文の区切りの ; が括弧の中にあって、そのままでは文に分けられないため。
  * 終わりが変数（i<=measure）のものは、その変数が決まってから開けるよう @loop の文にしておく
  */
 function expandLoops(body: string): string {
-  const loop = /for\s*\(\s*(\w+)\s*=\s*(\d+)\s*;\s*\1\s*(<=?)\s*(\d+|[A-Za-z_]\w*)\s*;\s*\1\s*\+\+\s*\)\s*(\w+)\[\s*\1\s*\]\s*=\s*([^;{}]+);/g;
-  return body.replace(loop, (_all, _v: string, from: string, op: string, to: string, name: string, val: string) => {
-    if (!/^\d+$/.test(to)) return `@loop ${from} ${op} ${to} ${name} ${val.trim()};`;
-    return assignments(Number(from), op, Number(to), name, val.trim());
+  const loop = /for\s*\(\s*(\w+)\s*=\s*(\d+)\s*;\s*\1\s*(<=?)\s*(\d+|[A-Za-z_]\w*)\s*;\s*\1\s*(?:\+\+|\+=\s*(\d+))\s*\)\s*(\w+)\[\s*\1\s*\]\s*=\s*([^;{}]+);/g;
+  return body.replace(loop, (_all, _v: string, from: string, op: string, to: string, step: string | undefined, name: string, val: string) => {
+    const by = Number(step ?? 1) || 1;
+    if (!/^\d+$/.test(to)) return `@loop ${from} ${op} ${to} ${by} ${name} ${val.trim()};`;
+    return assignments(Number(from), op, Number(to), by, name, val.trim());
   });
 }
 
-function assignments(from: number, op: string, to: number, name: string, val: string): string {
+function assignments(from: number, op: string, to: number, step: number, name: string, val: string): string {
   const last = op === "<=" ? to : to - 1;
   const out: string[] = [];
-  for (let i = from; i <= last; i++) out.push(`${name}[${i}]=${val};`);
+  for (let i = from; i <= last; i += step) out.push(`${name}[${i}]=${val};`);
   return out.join("");
 }
 
@@ -201,10 +269,10 @@ function assignments(from: number, op: string, to: number, name: string, val: st
 function execute(s: string, env: PageEnv, flags: Set<string>) {
   const loop = s.match(LOOP);
   if (loop) {
-    const [, from, op, to, name, val] = loop;
+    const [, from, op, to, step, name, val] = loop;
     const bound = Number(env.vars.get(to!));
     if (!Number.isFinite(bound)) return;
-    for (const one of statements(assignments(Number(from), op!, bound, name!, val!))) if (one !== ";") assign(one, env);
+    for (const one of statements(assignments(Number(from), op!, bound, Number(step), name!, val!))) if (one !== ";") assign(one, env);
     return;
   }
   assign(resolveTernary(s, flags), env);

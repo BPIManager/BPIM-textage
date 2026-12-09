@@ -88,6 +88,15 @@ sp[1]="01";sp[2]="01";sp[3]="01";
     expect(c.notes.map((n) => Math.round(n.ms))).toEqual([1500, 3000, 4000]);
   });
 
+  it("1 つおきの for 文（i+=2）は、その間隔で代入する", () => {
+    // GOBBLE（gobblecp）: for(i=2;i<61;i+=2)ln[i]=288;
+    const html = page(`title="T";bpm="120";measure=5;gap--;
+for(i=2;i<5;i+=2)ln[i]=288;for(i=1;i<=measure;i+=3)ln[i]=192;
+if(k){notes=1;sp[5]="01";}`);
+    const c = parseChart(html, "HYPER");
+    expect([1, 2, 3, 4, 5].map((m) => c.measureLens[m])).toEqual([64, 96, 128, 64, 128]);
+  });
+
   it("終わりが変数の for 文（i<=measure）は、その時点の変数の値で回す", () => {
     const html = page(`title="T";bpm="120";measure=3;for(i=2;i<=measure;i++)ln[i]=288;gap--;
 if(k){notes=1;sp[3]="01";}`);
@@ -107,5 +116,21 @@ if(k){notes=3;sp[1]="01";sp[2]="01";sp[3]="01";}`);
     // else の中の波括弧なしの if は、a が偽（HYPER）のときだけ通る
     expect(parseChart(html, "HYPER").measureLens[2]).toBe(64);
     expect(parseChart(html, "ANOTHER").measureLens[2]).toBe(128);
+  });
+
+  it("&&・||・括弧の条件と、表示の段組み s.charAt(5) は長い小節を分けない側で読む", () => {
+    // R5 の ANOTHER: if(a&&s.charAt(5)!="0")ln[11]=2880; で 11 小節目が 5 倍の長さになる
+    const html = page(`title="T";bpm="120";measure=2;gap--;
+if(a&&s.charAt(5)!="0")ln[1]=1920;
+if((kuro||!a)&&s.charAt(5)=="0")ln[2]=192;
+if(a&&s.charAt(2)=="A")ln[2]=768;
+if(k){notes=1;sp[1]="#P1";sp[2]="01";}`);
+    const a = parseChart(html, "ANOTHER");
+    expect(a.measureLens[1]).toBe(640);
+    expect(a.notes.filter((n) => n.measure === 1)).toHaveLength(40);
+    // charAt(5) は "0" ではないので ln[2]=192 は通らない。charAt(2) のような分からない条件も通らない
+    expect(parseChart(html, "HYPER").measureLens[2]).toBe(128);
+    expect(a.measureLens[2]).toBe(128);
+    expect(parseChart(html, "HYPER").measureLens[1]).toBe(128);
   });
 });
