@@ -26,6 +26,18 @@ describe("圧縮形式（#）", () => {
 });
 
 describe("ページの書き方", () => {
+  it("CN の位置・長さの四則演算と、ページで決めた値（XT=16/3）", () => {
+    const html = page(`title="T";bpm="120";measure=1;gap--;XT=16/3;
+if(k){notes=6;c1[1]=[[7,64+32/3,10],[5,2*(XT+1),3*XT-2],[3,-8+16*XT]];}`);
+    expect(parseChart(html, "HYPER").notes.map((n) => [n.lane, n.pos])).toEqual([
+      [5, 12],
+      [5, 25],
+      [7, 74],
+      [3, 77],
+      [7, 83],
+      [3, 106],
+    ]);
+  });
   it("CN（始点と終点で 2 ノーツ）、c1 の参照、c1=[] で空にする、まとめての代入", () => {
     const html = page(`title="T";bpm="120";measure=3;gap--;
 if(k){notes=4;

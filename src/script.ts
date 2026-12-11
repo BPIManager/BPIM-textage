@@ -19,12 +19,51 @@ export type PageEnv = {
   gap: number;
 };
 
-/** CN の数は「56+8」のような足し算・引き算で書かれることがある。それ以外の式は NaN */
-function sum(x: string): number {
-  const s = x.replace(/\s+/g, "");
-  if (!s) return 0;
-  if (!/^-?\d+([+-]\d+)*$/.test(s)) return NaN;
-  return [...s.matchAll(/[+-]?\d+/g)].reduce((acc, m) => acc + Number(m[0]), 0);
+const NUM_TOKEN = /\s*(\d+(?:\.\d+)?|[-+*/()]|[A-Za-z_]\w*)\s*/y;
+
+/**
+ * CN の数を読む。「56+8」「64+32/3」「2*XT-2」（XT はページで決めた値）のような四則演算で書かれることがある。
+ * それ以外の式は NaN、空なら 0
+ */
+function evalNumber(expr: string, vars: PageEnv["vars"], depth = 0): number {
+  if (!expr.trim()) return 0;
+  const tokens: string[] = [];
+  NUM_TOKEN.lastIndex = 0;
+  while (NUM_TOKEN.lastIndex < expr.length) {
+    const m = NUM_TOKEN.exec(expr);
+    if (!m) return NaN;
+    tokens.push(m[1]!);
+  }
+  let i = 0;
+  const add = (): number => {
+    let v = mul();
+    while (tokens[i] === "+" || tokens[i] === "-") v = tokens[i++] === "+" ? v + mul() : v - mul();
+    return v;
+  };
+  const mul = (): number => {
+    let v = unary();
+    while (tokens[i] === "*" || tokens[i] === "/") v = tokens[i++] === "*" ? v * unary() : v / unary();
+    return v;
+  };
+  const unary = (): number => {
+    if (tokens[i] !== "-") return primary();
+    i++;
+    return -unary();
+  };
+  const primary = (): number => {
+    const t = tokens[i++];
+    if (t === undefined) return NaN;
+    if (t === "(") {
+      const v = add();
+      return tokens[i++] === ")" ? v : NaN;
+    }
+    if (/^\d/.test(t)) return Number(t);
+    const ref = vars.get(t);
+    // 自分自身を指す変数で止まらなくならないよう、たどる深さを限る
+    return ref === undefined || depth > 4 ? NaN : evalNumber(String(ref), vars, depth + 1);
+  };
+  const v = add();
+  return i === tokens.length ? v : NaN;
 }
 
 /** 文字列の外にある { } ; で区切って、文の列にする */
@@ -197,8 +236,11 @@ function assign(s: string, env: PageEnv) {
   const cn = s.match(/^c1\[\s*(\d+)\s*\]\s*=\s*\[([\s\S]*)\]$/);
   if (cn) {
     const list = [...cn[2]!.matchAll(/\[([^\]]*)\]/g)].map((m) => {
-      const v = m[1]!.split(",").map(sum);
-      return [v[0] ?? 0, v[1] ?? 0, Number.isFinite(v[2]) ? v[2]! : 30, Number.isFinite(v[3]) ? v[3]! : 3] as ChargeNote;
+      const v = m[1]!.split(",").map((x) => evalNumber(x, env.vars));
+      const length = Number.isFinite(v[2]) ? v[2]! : 30;
+      // 割り切れない位置は、通常のノーツ（decodeMeasure）と同じく切り捨てる
+      const pos = Math.floor(v[1] ?? 0);
+      return [v[0] ?? 0, pos, Math.floor((v[1] ?? 0) + length) - pos, Number.isFinite(v[3]) ? v[3]! : 3] as ChargeNote;
     });
     env.cn.set(Number(cn[1]), list);
     return;
