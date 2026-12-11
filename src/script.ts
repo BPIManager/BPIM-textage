@@ -330,8 +330,9 @@ export function runPage(html: string, flags: Set<string>): PageEnv {
   let pending: [boolean, boolean] | null = null;
   let chainTaken = true;
   for (const s of statements(expandLoops(m[1]!))) {
-    // 譜面の定義のあとは、表示のためのスクリプト（hd() から始まる）なので読まない
-    if (/^hd\s*\(/.test(s)) break;
+    // 譜面の定義のあとは、表示のためのスクリプト（hd() から始まる）なので読まない。
+    // 難易度ごとに別の曲になっているページ（crew など）では、分岐ごとに hd() がある
+    if (/^hd\s*\(/.test(s) && stack[stack.length - 1]![0]) break;
     if (s === "{") {
       const active = stack[stack.length - 1]![0];
       stack.push(pending ? [active && pending[0], pending[1]] : [active, true]);

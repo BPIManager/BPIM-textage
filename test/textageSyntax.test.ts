@@ -26,6 +26,16 @@ describe("圧縮形式（#）", () => {
 });
 
 describe("ページの書き方", () => {
+  it("難易度ごとの分岐の中に、それぞれ表示のスクリプト（hd()）がある", () => {
+    const html = page(`measure=1;gap--;
+if(l){title="L";bpm="150";sp=[,"02"];hd();for(x=1;x<measure;x+=4){if(x==9){b(x);}else b(x,x+3);}ft();
+}else if(a){if(k){title="A";bpm="155";sp=[,"0204"];hd();w("<tr>");}else{sp=[,"80"];hd();}
+}else{title="H";bpm="152";sp=[,"01"];hd();}`);
+    expect(parseChart(html, "ANOTHER")).toMatchObject({ title: "A", bpm: "155" });
+    expect(parseChart(html, "ANOTHER").notes.map((n) => n.lane)).toEqual([1, 2]);
+    expect(parseChart(html, "NORMAL").title).toBe("L");
+    expect(parseChart(html, "HYPER").title).toBe("H");
+  });
   it("CN の位置・長さの四則演算と、ページで決めた値（XT=16/3）", () => {
     const html = page(`title="T";bpm="120";measure=1;gap--;XT=16/3;
 if(k){notes=6;c1[1]=[[7,64+32/3,10],[5,2*(XT+1),3*XT-2],[3,-8+16*XT]];}`);
